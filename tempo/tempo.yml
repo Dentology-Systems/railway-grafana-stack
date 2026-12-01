@@ -8,9 +8,19 @@ compactor:
     block_retention: 2160h
 storage:
   trace:
-    backend: local
-    local:
-      path: /var/tempo/traces
+    # Blocks live in the Railway bucket `tempo-traces`; the volume keeps only the
+    # WAL and the metrics-generator state. Credentials come from the service's
+    # S3_* variables (references to the bucket), expanded at startup.
+    backend: s3
+    s3:
+      endpoint: t3.storageapi.dev
+      region: auto
+      bucket: ${S3_BUCKET}
+      access_key: ${S3_ACCESS_KEY_ID}
+      secret_key: ${S3_SECRET_ACCESS_KEY}
+      bucket_lookup_type: 1 # virtual-host, as the bucket's Credentials tab specifies
+    wal:
+      path: /var/tempo/wal
 distributor:
   log_received_spans:
     enabled: true
