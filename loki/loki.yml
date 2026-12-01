@@ -25,7 +25,22 @@ schema_config:
     store: tsdb
     object_store: filesystem
     schema: v13
+  # From this date chunks and index go to the Railway bucket `loki-logs`.
+  # Older days stay readable from the volume under the period above.
+  - from: 2026-12-02
+    index:
+      period: 24h
+      prefix: index_
+    store: tsdb
+    object_store: s3
+    schema: v13
 storage_config:
+  aws:
+    endpoint: t3.storageapi.dev
+    region: auto
+    bucketnames: ${S3_BUCKET}
+    access_key_id: ${S3_ACCESS_KEY_ID}
+    secret_access_key: ${S3_SECRET_ACCESS_KEY}
   tsdb_shipper:
     active_index_directory: /loki/tsdb-index
     cache_location: /loki/tsdb-cache
