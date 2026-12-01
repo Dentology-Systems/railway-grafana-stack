@@ -9,25 +9,18 @@ common:
       store: inmemory
   replication_factor: 1
   path_prefix: /loki
-  # Chunks must be on the volume (mounted at /loki). Without this they default
-  # to the container's temporary disk and every restart wipes the logs — which
-  # is how everything before 25 May 2026 was lost.
+  # Anything Loki keeps on local disk must be under /loki (the volume). The
+  # defaults point at the container's temporary disk, which every restart
+  # wipes — that is how the logs before 25 May 2026 were lost.
   storage:
     filesystem:
       chunks_directory: /loki/chunks
       rules_directory: /loki/rules
 schema_config:
   configs:
+  # Everything, including logs re-ingested from the pre-December archive, lives
+  # in the Railway bucket `loki-logs`. The volume holds only the WAL and index caches.
   - from: 2025-01-01
-    index:
-      period: 24h
-      prefix: index_
-    store: tsdb
-    object_store: filesystem
-    schema: v13
-  # From this date chunks and index go to the Railway bucket `loki-logs`.
-  # Older days stay readable from the volume under the period above.
-  - from: 2026-12-02
     index:
       period: 24h
       prefix: index_
@@ -46,5 +39,11 @@ storage_config:
     cache_location: /loki/tsdb-cache
 limits_config:
   volume_enabled: true
+  # TEMPORARY, for re-ingesting the archive (Dec 2026); revert to defaults after.
+  reject_old_samples: false
+  ingestion_rate_mb: 64
+  ingestion_burst_size_mb: 128
+  per_stream_rate_limit: 64MB
+  per_stream_rate_limit_burst: 128MB
   max_query_length: 8760h
   split_queries_by_interval: 24h
