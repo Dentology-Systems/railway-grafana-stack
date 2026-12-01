@@ -3,6 +3,9 @@ server:
 compactor:
   compaction:
     compaction_window: 1h
+    # Keep traces 90 days (default is 14). ~1.6 GB/day on disk as of Dec 2026,
+    # so the volume needs ~145 GB plus headroom.
+    block_retention: 2160h
 storage:
   trace:
     backend: local
@@ -25,7 +28,7 @@ distributor:
 query_frontend:
   max_outstanding_per_tenant: 100
   search:
-    max_duration: 720h
+    max_duration: 2160h
 querier:
   max_concurrent_queries: 20
 metrics_generator:
