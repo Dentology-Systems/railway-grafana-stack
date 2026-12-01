@@ -9,6 +9,13 @@ common:
       store: inmemory
   replication_factor: 1
   path_prefix: /loki
+  # Chunks must be on the volume (mounted at /loki). Without this they default
+  # to the container's temporary disk and every restart wipes the logs — which
+  # is how everything before 25 May 2026 was lost.
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
 schema_config:
   configs:
   - from: 2025-01-01
