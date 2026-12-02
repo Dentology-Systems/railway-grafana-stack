@@ -35,6 +35,24 @@ otelcol.receiver.otlp "app" {
     endpoint = "[::]:4318"
   }
   output {
+    traces = [otelcol.processor.filter.duplicates.input]
+  }
+}
+
+// Drops spans that only repeat their parent, ~30% of all spans (Dec 2026):
+// - undici's `POST` to Neon: a leaf under Next's `fetch POST …neon.tech/sql`,
+//   which has the same URL and status code. Errors are kept: only the POST
+//   carries the error status.
+// - Prisma's `serialize`: a leaf with no attributes, ~0.04ms. Slow ones are kept.
+otelcol.processor.filter "duplicates" {
+  error_mode = "ignore"
+  traces {
+    span = [
+      `name == "POST" and instrumentation_scope.name == "@opentelemetry/instrumentation-undici" and attributes["server.address"] == "api.eu-central-1.aws.neon.tech" and status.code != STATUS_CODE_ERROR`,
+      `name == "prisma:client:serialize" and end_time_unix_nano - start_time_unix_nano < 5000000`,
+    ]
+  }
+  output {
     traces = [otelcol.exporter.otlphttp.tempo.input]
   }
 }
