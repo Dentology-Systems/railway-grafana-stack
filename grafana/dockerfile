@@ -1,6 +1,5 @@
-ARG VERSION=11.5.2
-
-FROM grafana/grafana-oss:${VERSION}
+# Pinned here, not in a Railway variable, so the repo says what runs.
+FROM grafana/grafana-oss:13.3.2
 
 # copy the datasources and dashboards
 COPY datasources /etc/grafana/provisioning/datasources

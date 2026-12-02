@@ -1,7 +1,5 @@
-# Keep in sync with the service's VERSION variable on Railway, which overrides this.
-ARG VERSION=3.7.2
-
-FROM grafana/loki:${VERSION}
+# Pinned here, not in a Railway variable, so the repo says what runs.
+FROM grafana/loki:3.7.11
 
 # Copy the loki.yml configuration file to the container
 COPY loki.yml /etc/loki/loki-confi.yaml

@@ -1,6 +1,5 @@
-ARG VERSION=v3.2.1
-
-FROM prom/prometheus:${VERSION}
+# Pinned here, not in a Railway variable, so the repo says what runs.
+FROM prom/prometheus:v3.16.0
 
 # Copy the prom.yml configuration file to the container
 COPY prom.yml /etc/prometheus/prom.yml
