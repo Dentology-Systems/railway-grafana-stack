@@ -77,6 +77,15 @@ metrics_generator:
         - event_loop_bucket
         - cpu_origin
 
+# Railway bills every byte Tempo uploads to the bucket as egress ($0.05/GB).
+# The default 30s blocks reached the bucket ~120 times an hour and compaction
+# re-uploaded the data through ~5 levels: ~1.3 GB/h. 5m blocks need far fewer
+# levels. Keep max_block_duration well under the 15m query_backend_after, or
+# traces between the two ages drop out of search until their block is flushed.
+live_store:
+  max_block_duration: 5m
+  max_block_bytes: 524288000 # 500 MiB, so busy hours still cut on duration
+
 # Enable the metrics-generator processors per-tenant. Without this block the
 # generator stays idle no matter what is configured above.
 overrides:
