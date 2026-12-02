@@ -5,6 +5,11 @@ FROM prom/prometheus:${VERSION}
 # Copy the prom.yml configuration file to the container
 COPY prom.yml /etc/prometheus/prom.yml
 
+# Railway's hosts back memory with transparent huge pages, so heap the Go runtime
+# hands back stays resident (and billed) inside 2 MB pages: Prometheus sat at
+# ~3 GB for ~0.3 GB of live heap (Dec 2026). This makes released memory really free.
+ENV GODEBUG=disablethp=1
+
 # Command to run Prometheus
 # --web.enable-remote-write-receiver: accept Tempo's generated span metrics at /api/v1/write
 # --web.listen-address=[::]:9090: bind IPv6 so the service is reachable over Railway's private network
