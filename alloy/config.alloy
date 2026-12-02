@@ -1,0 +1,60 @@
+// Buffer between the telemetry proxy and Loki/Tempo. The app's senders give up
+// after a few seconds, so anything pushed while Loki or Tempo restarts used to
+// be lost. Alloy accepts it at once and retries until they are back.
+// The queues live in memory: a restart of Alloy itself drains them for up to
+// 15s (RAILWAY_DEPLOYMENT_DRAINING_SECONDS must cover that).
+
+// --- Logs: Loki push API in, Loki out ---
+loki.source.api "app" {
+  http {
+    listen_address = "::"
+    listen_port    = 3100
+  }
+  // Keep the app's timestamps: lines held during an outage land at the time they happened.
+  use_incoming_timestamp = true
+  forward_to             = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = coalesce(sys.env("LOKI_URL"), "http://loki.railway.internal:3100") + "/loki/api/v1/push"
+    // ~1h of retries at most 30s apart, then the batch is dropped.
+    max_backoff_period  = "30s"
+    max_backoff_retries = 120
+
+    queue_config {
+      // ~0.4 MB of logs a minute (Dec 2026): 256MiB is hours of outage.
+      capacity = "256MiB"
+    }
+  }
+}
+
+// --- Traces: OTLP HTTP in, Tempo out ---
+otelcol.receiver.otlp "app" {
+  http {
+    endpoint = "[::]:4318"
+  }
+  output {
+    traces = [otelcol.exporter.otlphttp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlphttp "tempo" {
+  client {
+    endpoint = coalesce(sys.env("TEMPO_URL"), "http://tempo.railway.internal:4318")
+    tls {
+      insecure = true
+    }
+  }
+  sending_queue {
+    // ~13 MB of spans a minute (Dec 2026): 1GiB is over an hour of outage.
+    sizer      = "bytes"
+    queue_size = 1073741824
+    batch {
+      flush_timeout = "1s"
+    }
+  }
+  retry_on_failure {
+    max_elapsed_time = "1h"
+  }
+}

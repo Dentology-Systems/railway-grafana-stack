@@ -45,6 +45,16 @@ services:
       - API_KEY=devkey
       - TEMPO_INTERNAL_URL=http://tempo:4318
       - LOKI_INTERNAL_URL=http://loki:3100
+      - ALLOY_LOKI_URL=http://alloy:3100
+      - ALLOY_OTLP_URL=http://alloy:4318
+
+  alloy: # buffers pushes while Loki or Tempo restarts
+    build:
+      context: ./alloy
+      dockerfile: Dockerfile
+    environment:
+      - LOKI_URL=http://loki:3100
+      - TEMPO_URL=http://tempo:4318
 
   grafana:
     build:
