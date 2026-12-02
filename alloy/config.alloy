@@ -47,9 +47,10 @@ otelcol.exporter.otlphttp "tempo" {
     }
   }
   sending_queue {
-    // ~13 MB of spans a minute (Dec 2026): 1GiB is over an hour of outage.
+    // ~45 MB of spans a minute (Dec 2026): 3GiB is about an hour of outage.
+    // Memory is only used while Tempo is down.
     sizer      = "bytes"
-    queue_size = 1073741824
+    queue_size = 3221225472
     batch {
       flush_timeout = "1s"
     }
