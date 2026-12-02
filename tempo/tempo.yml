@@ -1,11 +1,5 @@
 server:
   http_listen_port: 3200
-compactor:
-  compaction:
-    compaction_window: 1h
-    # Keep traces 90 days (default is 14). ~1.6 GB/day on disk as of Dec 2026,
-    # so the volume needs ~145 GB plus headroom.
-    block_retention: 2160h
 storage:
   trace:
     # Blocks live in the Railway bucket `tempo-traces`; the volume keeps only the
@@ -49,8 +43,6 @@ metrics_generator:
     remote_write:
       - url: http://prometheus.railway.internal:9090/api/v1/write
         send_exemplars: true
-  traces_storage:
-    path: /var/tempo/generator/traces
   processor:
     service_graphs:
       histogram_buckets: [0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8]
@@ -89,5 +81,9 @@ metrics_generator:
 # generator stays idle no matter what is configured above.
 overrides:
   defaults:
+    # Keep traces 90 days (default is 14). Set here because Tempo 3 removed the
+    # compactor block that used to hold it.
+    compaction:
+      block_retention: 2160h
     metrics_generator:
       processors: [service-graphs, span-metrics]
