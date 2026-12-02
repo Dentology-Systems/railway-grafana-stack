@@ -5,8 +5,9 @@
 }
 
 # Combined telemetry ingress: ONE public, authenticated endpoint that path-routes
-#   /v1/*    (OTLP HTTP)       -> Tempo
-#   /loki/*  (Loki push/query) -> Loki
+#   /loki/api/v1/push, /v1/traces -> Alloy (buffers) -> Loki / Tempo
+#   /v1/*    (other OTLP HTTP)     -> Tempo
+#   /loki/*  (Loki query)          -> Loki
 # Both routes share one API_KEY (traces and logs use the same key today). To use
 # different keys per signal, swap {$API_KEY} for {$TEMPO_API_KEY} / {$LOKI_API_KEY}.
 # Caddy/Go re-resolves DNS and retries dead upstream connections, so it self-heals
@@ -15,6 +16,36 @@
 	# Railway healthcheck (no auth)
 	handle /health {
 		respond "ok" 200
+	}
+
+	# --- Pushes -> Alloy, which queues them while Loki or Tempo restarts ---
+	# Kept above the Loki/Tempo routes below, which they would otherwise match.
+	@logpush {
+		path /loki/api/v1/push
+		header X-API-Key {$API_KEY}
+	}
+	handle @logpush {
+		reverse_proxy {$ALLOY_LOKI_URL:http://alloy.railway.internal:3100} {
+			lb_try_duration 5s
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
+	}
+
+	@tracepush {
+		path /v1/traces
+		header X-API-Key {$API_KEY}
+	}
+	handle @tracepush {
+		reverse_proxy {$ALLOY_OTLP_URL:http://alloy.railway.internal:4318} {
+			lb_try_duration 5s
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
 	}
 
 	# --- Traces -> Tempo --- (matches only when path AND key match)
