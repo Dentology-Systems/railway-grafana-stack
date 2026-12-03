@@ -25,11 +25,11 @@ This template is perfect for teams who need a comprehensive observability soluti
 
 ## Dentology fork — deployment notes
 
-> This fork (`Dentology-Systems/railway-grafana-stack`) runs on Railway inside the **Dentology** project. Beyond the upstream template it adds a **combined telemetry proxy**, **per-tRPC-endpoint metrics** via Tempo's metrics-generator, and several Railway-specific fixes. This section documents how it's wired and the gotchas we hit, so they don't bite again.
+> This fork (`Dentology-Systems/railway-grafana-stack`) runs on Railway inside the **Dentology** project. Beyond the upstream template it adds a **combined telemetry proxy**, an **Alloy buffer**, **bucket storage** for logs and traces, **per-tRPC-endpoint metrics** via Tempo's metrics-generator, and several Railway-specific fixes. This section documents how it's wired, what it costs, and the gotchas we hit, so they don't bite again. The reason for each individual setting is in a comment next to it in the service's config file.
 
 ### How telemetry flows
 
-`dentology-app` runs on **Vercel** (not Railway), so it can't reach Railway's IPv6 private network directly. It ships telemetry to a public, authenticated **combined proxy**, which forwards to Tempo/Loki over the private network:
+`dentology-app` runs on **Vercel** (not Railway), so it can't reach Railway's IPv6 private network directly. It ships telemetry to a public, authenticated **combined proxy**, which forwards pushes to **Alloy** over the private network. Alloy queues them in memory and retries until Loki or Tempo accepts them, so a restart of either loses nothing.
 
 ```
 dentology-app (Vercel)
@@ -37,11 +37,13 @@ dentology-app (Vercel)
   │  logs:    POST ${LOKI_HOST}/loki/api/v1/push    (pino-loki; LOKI_HOST + LOKI_API_KEY)
   ▼   (public, X-API-Key auth)
 dentology-telemetry-proxy.up.railway.app  ← Caddy (telemetry-proxy/), validates X-API-Key
-  │  /v1/*   ─▶ tempo.railway.internal:4318   (OTLP HTTP)
-  │  /loki/* ─▶ loki.railway.internal:3100    (Loki push)
+  │  /v1/traces, /loki/api/v1/push ─▶ alloy.railway.internal   (alloy/config.alloy)
+  │  /tempo/*  (TraceQL queries)   ─▶ tempo.railway.internal:3200
+  │  /loki/*   (LogQL queries)     ─▶ loki.railway.internal:3100
   ▼
-Tempo ─(metrics-generator, remote_write)─▶ Prometheus ─▶ Grafana
-Loki  ───────────────────────────────────────────────▶ Grafana
+Alloy ─▶ Loki  ─▶ bucket `loki-logs`
+      └▶ Tempo ─▶ bucket `tempo-traces`
+         Tempo ─(metrics-generator, remote_write)─▶ Prometheus ─▶ Grafana
 ```
 
 App-side env vars (set in **Vercel**); telemetry only ships when `NODE_ENV==='production'` and the vars are set:
@@ -51,17 +53,45 @@ App-side env vars (set in **Vercel**); telemetry only ships when `NODE_ENV==='pr
 | Traces | `apps/dentology/app/lib/otel.ts` (OTLP HTTP) | `OTEL_HOST`, `OTEL_API_KEY` | `${OTEL_HOST}/v1/traces` |
 | Logs | `apps/dentology/app/lib/log.ts`, `libs/shared/logger/` (pino-loki) | `LOKI_HOST`, `LOKI_API_KEY` | `${LOKI_HOST}/loki/api/v1/push` |
 
-Both `OTEL_HOST` and `LOKI_HOST` point at the **same** combined proxy domain.
+Both `OTEL_HOST` and `LOKI_HOST` point at the **same** combined proxy domain. The app drops two kinds of trace span that only repeat their parent before sending them (`isDuplicateSpan` in `otel.ts`, ~30% of all spans). From 2 Dec 2026 `alloy/config.alloy` drops the same spans; that filter can go once the app's version is live.
 
 ### The combined telemetry proxy (`telemetry-proxy/`)
 
-A single pinned **Caddy** service (`caddy:2.8.4-alpine`) that path-routes and authenticates:
+A single pinned **Caddy** service that path-routes and authenticates. Every request needs `X-API-Key: $API_KEY`; `/health` is open for Railway's healthcheck. The routes are in `telemetry-proxy/Caddyfile`.
 
-- `/v1/*` → Tempo (`TEMPO_INTERNAL_URL`, default `http://tempo.railway.internal:4318`)
-- `/loki/*` → Loki (`LOKI_INTERNAL_URL`, default `http://loki.railway.internal:3100`)
-- every request needs `X-API-Key: $API_KEY`; `/health` is open for Railway's healthcheck
+It replaced two hand-rolled **Bun-function** proxies that cached DNS / reused dead keep-alive connections and so **got stuck (15s timeouts → 502) after any Tempo/Loki redeploy**, needing manual restarts. Caddy's Go transport re-resolves DNS and retries dead connections, so it self-heals.
 
-It replaced two hand-rolled **Bun-function** proxies (`Tempo proxy`, `Loki proxy`) that cached DNS / reused dead keep-alive connections and so **got stuck (15s timeouts → 502) after any Tempo/Loki redeploy**, needing manual restarts. Caddy's Go transport re-resolves DNS and retries dead connections, so it self-heals. (`tempo-proxy/` is a single-purpose Caddy variant kept until that legacy service is decommissioned.)
+### The Alloy buffer (`alloy/`)
+
+The app's senders give up after a few seconds, so anything pushed while Loki or Tempo restarted used to be lost. Alloy accepts every push at once and retries for up to ~1h. The queues live **in memory** (256 MiB for logs, 3 GiB for traces, about an hour of outage at Dec 2026 volume) and only use that memory while Loki or Tempo is down. A redeploy of Alloy itself drains its queues within 30s (`drainingSeconds` in `alloy/railway.json`). A disk-backed queue would need a volume, which Railway bills whether it is used or not.
+
+### Storage and retention
+
+| | Where | Kept | Volume holds |
+|---|---|---|---|
+| Logs (Loki) | bucket `loki-logs` | indefinitely (no retention set) | WAL and index caches |
+| Traces (Tempo) | bucket `tempo-traces` | 90 days (`block_retention: 2160h`) | WAL and metrics-generator state |
+| Metrics (Prometheus) | its volume | Prometheus default (15 days) | the TSDB |
+
+Logs start on **25 May 2026**; everything earlier was lost, because Loki used to write chunks to the container's temporary disk, which every restart wiped. Logs from 25 May to 1 Dec 2026 were exported before the move to the bucket and pushed back in; they carry an extra label `source="archive"` (Loki rejects lines more than 1h older than the newest in their stream, and the live streams were at "now"). The raw export and its scripts are in Google Drive, "Loki log archive 2026-05-25 to 2026-12-01". Lines from 25 Aug 2026 02:43–02:45 UTC appear twice.
+
+### Cost (Railway billing)
+
+What drives the bill, and the traps we found:
+
+- **Memory dominates.** RAM is ~$10/GB-month, and Railway counts the kernel's **page cache** as memory. Loki and Tempo used to keep their data on volumes, and reading it filled the page cache, which was billed. Moving the data to buckets removed most of that.
+- **Uploads to a bucket are billed as egress** ($0.05/GB), because buckets are not on the private network. Bucket storage itself is cheap ($0.015/GB-month) and reading from it is free. Tempo is the big uploader: with the default 30s blocks, compaction re-uploaded each hour's traces through ~5 levels, ~1.3 GB/h on a weekday. `tempo.yml` now cuts 5m blocks.
+- **Go runtimes hold freed memory** inside transparent huge pages, so it stays billed. Prometheus sat at ~3 GB for ~0.3 GB of live heap until `GODEBUG=disablethp=1` (`prometheus/dockerfile`).
+- **Memory limits live in Railway, not in this repo.** As of Dec 2026, Prometheus is capped at **1 GB**; every other service runs at the plan's 32 GB ceiling. Railway applies a limit change live, without a redeploy.
+
+The bill was ~$177/month in the 25 Oct–25 Nov 2026 cycle, mostly memory: Tempo $89, Loki $45, Prometheus $26.
+
+### Inspecting the services
+
+- **Tempo and Alloy images have no shell**, so `railway ssh` into them gets nowhere. Their HTTP endpoints are reachable from the Prometheus container, which has busybox `wget`:
+  `railway ssh --service prometheus -- sh -c 'wget -qO- http://tempo.railway.internal:3200/metrics'` (or `/status/config` for the running config).
+- **Per-service cost and resource metrics** come from Railway's internal GraphQL API (`https://backboard.railway.com/graphql/internal`), called from a signed-in browser tab: `usage(workspaceId, measurements, groupBy: [SERVICE_ID], …)` for cost per service, `metrics(serviceId, environmentId, …)` for memory/CPU over time, and `serviceInstanceLimits` / `serviceInstanceLimitsUpdate` to read or set limits. The CLI's token is refused for these.
+- **Buckets** are managed with `railway bucket list|info|credentials`.
 
 ### Per-tRPC-endpoint metrics (Tempo metrics-generator)
 
@@ -80,17 +110,17 @@ sum by (span_name) (rate(traces_spanmetrics_calls_total{span_name=~"trpc.*"}[5m]
 histogram_quantile(0.95, sum by (span_name, le) (rate(traces_spanmetrics_latency_bucket{span_name=~"trpc.*"}[5m])))
 ```
 
-(Prometheus datasource UID `grafana_prometheus`, Loki UID `grafana_lokiq`.)
+(Prometheus datasource UID `grafana_prometheus`, Loki UID `grafana_lokiq`, Tempo UID `grafana_tempo`.)
 
 ### Railway gotchas & lessons learned
 
-- **Pin every image — never `latest`.** Tempo was on `latest`, which floated to `v3.0.0-rc.1` and broke startup (3.0 removed the top-level `compactor` and `metrics_generator.traces_storage` fields). Pinned to `2.8.1`; Loki/Grafana/Caddy are pinned too.
-- **A dashboard `VERSION` variable overrides the Dockerfile `ARG VERSION`.** Each service's image tag is ultimately driven by its `VERSION` service variable (passed as a build arg), so a Dockerfile pin is silently ignored unless they match. Keep them in sync.
-- **Railway's private network is IPv6-only — bind `[::]`, not `0.0.0.0`.** Services on `0.0.0.0` are unreachable via `*.railway.internal` (symptom: callers hang and time out). Fixed Tempo's OTLP receivers (`[::]:4317` / `[::]:4318` in `tempo.yml`) and Prometheus (`--web.listen-address=[::]:9090`).
+- **Pin every image — never `latest`.** Tempo was on `latest`, which floated to `v3.0.0-rc.1` and broke startup. Every service's Dockerfile now pins an exact version.
+- **A dashboard `VERSION` variable overrides the Dockerfile `ARG VERSION`.** Where a Dockerfile takes its tag from `ARG VERSION` (Alloy does), a `VERSION` service variable silently wins. The others pin the tag in `FROM` directly, so the repo says what runs.
+- **Railway's private network is IPv6-only — bind `[::]`, not `0.0.0.0`.** Services on `0.0.0.0` are unreachable via `*.railway.internal` (symptom: callers hang and time out). Tempo's OTLP receivers, Prometheus and Alloy all bind `[::]`.
 - **Prometheus CMD flags** (`prometheus/dockerfile`): `--web.enable-remote-write-receiver` (accept Tempo's generated metrics), `--web.listen-address=[::]:9090` (IPv6), `--storage.tsdb.no-lockfile` (avoid the TSDB volume-lock deadlock when a redeploy's new container starts before the old releases the lock).
-- **Deploying via the CLI:** `railway up <dir> --path-as-root --service "<name>"` uploads just that folder as the build context — no GitHub link or Root Directory needed. Connecting a **GitHub repo** or a **custom domain** via the CLI fails with a misleading `Unauthorized` (those need dashboard authorization). A **capitalized `Dockerfile`** auto-detects; a lowercase `dockerfile` needs `RAILWAY_DOCKERFILE_PATH=/<dir>/dockerfile`. Mutating CLI commands need a non-expired `railway login`. Note: a service deployed with `railway up` does **not** auto-deploy on git push unless its Source is connected to GitHub in the dashboard.
+- **Deploying:** a push to `main` deploys each service whose folder changed (`watchPatterns` in its `railway.json`). `railway up <dir> --path-as-root --service "<name>"` deploys a folder by hand. Connecting a **GitHub repo** or a **custom domain** via the CLI fails with a misleading `Unauthorized` (those need the dashboard). A **capitalized `Dockerfile`** auto-detects; a lowercase `dockerfile` needs `RAILWAY_DOCKERFILE_PATH=/<dir>/dockerfile`. Mutating CLI commands need a non-expired `railway login`.
 - **Railway UI service "groups" are cosmetic** — they don't affect private networking; all services in the same project+environment share the network.
-- **Local dev:** `docker-compose.yml` runs the whole stack (including `telemetry_proxy`) locally; Railway does **not** use it — each service builds independently from its folder.
+- **Local dev:** `docker-compose.yml` runs the whole stack (including `telemetry_proxy` and `alloy`) locally; Railway does **not** use it — each service builds independently from its folder.
 
 ---
 
