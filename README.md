@@ -86,7 +86,7 @@ What drives the bill, and the traps we found:
 
 The bill was ~$177/month in the 25 Oct–25 Nov 2026 cycle, mostly memory: Tempo $89, Loki $45, Prometheus $26.
 
-After the moves to buckets, the Prometheus cap, Tempo's 5m blocks and the app's duplicate-span filter, the 24h to 3 Dec 2026 19:30 UTC ran at **~$57/month**: Tempo $31 (about half bucket uploads at ~0.4 GB/h, ~1 GB/h in working hours; half memory), Prometheus $9, Grafana $7, Loki $5, Alloy $2, proxy $1.
+After the moves to buckets, the Prometheus cap, Tempo's 5m blocks and the app's duplicate-span filter, the 24h to 3 Dec 2026 19:30 UTC ran at **~$57/month**: Tempo $31 (about half bucket uploads at ~0.4 GB/h, ~1 GB/h in working hours; half memory), Prometheus $9, Grafana $7, Loki $5, Alloy $2, proxy $1. Bucket storage is on top and grows: `tempo-traces` held 31 GB two days after Tempo moved to it, so 90 days of traces may approach ~1 TB (~$15/month at $0.015/GB); `loki-logs` held 26.5 GB for six months of logs. On a volume ($0.15/GB-month) the same traces would cost ten times as much to store, before the page cache.
 
 ### Inspecting the services
 
