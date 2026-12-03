@@ -53,7 +53,7 @@ App-side env vars (set in **Vercel**); telemetry only ships when `NODE_ENV==='pr
 | Traces | `apps/dentology/app/lib/otel.ts` (OTLP HTTP) | `OTEL_HOST`, `OTEL_API_KEY` | `${OTEL_HOST}/v1/traces` |
 | Logs | `apps/dentology/app/lib/log.ts`, `libs/shared/logger/` (pino-loki) | `LOKI_HOST`, `LOKI_API_KEY` | `${LOKI_HOST}/loki/api/v1/push` |
 
-Both `OTEL_HOST` and `LOKI_HOST` point at the **same** combined proxy domain. The app drops two kinds of trace span that only repeat their parent before sending them (`isDuplicateSpan` in `otel.ts`, ~30% of all spans). From 2 Dec 2026 `alloy/config.alloy` drops the same spans; that filter can go once the app's version is live.
+Both `OTEL_HOST` and `LOKI_HOST` point at the **same** combined proxy domain. The app drops two kinds of trace span that only repeat their parent before sending them (`isDuplicateSpan` in `otel.ts`, ~30% of all spans).
 
 ### The combined telemetry proxy (`telemetry-proxy/`)
 
