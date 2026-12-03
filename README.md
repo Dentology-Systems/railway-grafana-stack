@@ -86,6 +86,8 @@ What drives the bill, and the traps we found:
 
 The bill was ~$177/month in the 25 Oct–25 Nov 2026 cycle, mostly memory: Tempo $89, Loki $45, Prometheus $26.
 
+After the moves to buckets, the Prometheus cap, Tempo's 5m blocks and the app's duplicate-span filter, the 24h to 3 Dec 2026 19:30 UTC ran at **~$57/month**: Tempo $31 (about half bucket uploads at ~0.4 GB/h, ~1 GB/h in working hours; half memory), Prometheus $9, Grafana $7, Loki $5, Alloy $2, proxy $1.
+
 ### Inspecting the services
 
 - **Tempo and Alloy images have no shell**, so `railway ssh` into them gets nowhere. Their HTTP endpoints are reachable from the Prometheus container, which has busybox `wget`:
