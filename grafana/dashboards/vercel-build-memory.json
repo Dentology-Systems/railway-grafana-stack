@@ -1,0 +1,1206 @@
+{
+  "title": "Vercel build memory and CPU",
+  "uid": "vercel-build-memory",
+  "description": "Memory and CPU use of the dentology app's Vercel builds, from scripts/build-memory-log.mjs, which wraps the build command and pushes a sample every 5 seconds to Loki (service_name=\"vercel-build\"). Production builds send with LOKI_API_KEY; preview builds need BUILD_LOKI_API_KEY in the Preview environment.",
+  "tags": ["vercel", "build", "memory", "cpu"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 0,
+  "editable": true,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "loki",
+        "label": "Loki",
+        "type": "datasource",
+        "query": "loki",
+        "current": {},
+        "hide": 0,
+        "refresh": 1
+      },
+      {
+        "name": "environment",
+        "label": "Environment",
+        "type": "custom",
+        "query": "production,preview",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "hide": 0
+      },
+      {
+        "name": "branch",
+        "label": "Branch (regex)",
+        "type": "textbox",
+        "query": ".*",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Peak memory per build",
+      "description": "One point per build: the highest anonymous memory (heaps and stacks, what an OOM kill depends on) seen in the build's 5-second samples. The dashed line is the 16 GB Enhanced machine.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap peakBytes [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{environment}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 17179869184
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Memory during each build",
+      "description": "Anonymous memory over each build's run, one series per branch and commit. Zoom into a build's few minutes to see the curve.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap anonBytes [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{branch}} {{commit}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 17179869184
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Memory by Nx task",
+      "description": "Resident memory of every process an Nx task started (tsgo, Jest workers, next build and its workers), summed per task. Processes outside a task are named after their executable; nx is the Nx runner. RSS counts shared pages in each process, so tasks can add up to more than the anonymous total.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (task) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"task\" | rssBytes >= 104857600 | unwrap rssBytes [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{task}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "bargauge",
+      "title": "Highest memory per Nx task in the time range",
+      "description": "Each task's largest 5-second sample across every build in the selected range.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "topk(15, max by (task) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"task\" | rssBytes >= 104857600 | unwrap rssBytes [$__range])))",
+          "queryType": "instant",
+          "legendFormat": "{{task}}"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "max": 17179869184
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Build summaries",
+      "description": "The summary each build logs when its build command ends: environment, branch, commit, peak, when it hit, the biggest task at that moment, the average cores busy and time under half the cores, and how the command exited.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "{service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | line_format `{{.environment}} {{.branch}} {{.commit}}: peak {{ printf \"%.1f\" (divf .peakBytes 1073741824) }} GB at {{.peakAtSeconds}}s of {{.durationSeconds}}s, top task {{.peakTask}} {{ printf \"%.1f\" (divf .peakTaskBytes 1073741824) }} GB, CPU {{.averageCores}} of {{.cpuLimitCores}} cores on average, {{.lowUseSeconds}}s under half, {{.exit}}`",
+          "queryType": "range",
+          "legendFormat": ""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Cores busy during each build",
+      "description": "CPU time the build container used in each 5-second interval, divided by the interval: how many cores were busy, one series per branch and commit. The dashed line is the 8 cores of the Enhanced machine. Zoom into a build's few minutes to see its phases.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap cpuCores | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{branch}} {{commit}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Waiting for a core during each build",
+      "description": "Share of each 5-second interval in which at least one build process was ready to run but had no free core (cgroup CPU pressure). Near 0 means more cores would not help; high values mean the build is short of cores.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 29,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap cpuWaitFraction | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{branch}} {{commit}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false
+          },
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Cores by Nx task",
+      "description": "Cores each Nx task's processes used in each 5-second interval, stacked, so the top of the stack is the build's busy cores less CPU no task accounts for. When builds overlap, each task shows its highest build, so filter to one branch or zoom into one build to see its phases.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (task) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"task\" | unwrap cpuCores | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{task}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Average cores busy per build",
+      "description": "One point per build: CPU seconds the build used divided by its length. 8 would be every core busy the whole time.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap averageCores | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{environment}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Share of each build under half the cores",
+      "description": "One point per build: the share of the build's time with fewer than half its cores busy, i.e. time a 4-core machine would have had enough cores.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap lowUseSeconds | __error__=\"\" [$__auto])) / max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap cpuMeasuredSeconds | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{environment}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false
+          },
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Swap used during each build",
+      "description": "Memory swapped out to the swap file that scripts/vercel-build-swap.sh turns on, over each build's run, one series per branch and commit. Above zero means the build needed more than the machine's RAM and slowed down instead of being killed.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap swapBytes | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{branch}} {{commit}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Peak swap per build",
+      "description": "One point per build: the most memory it had swapped out. Builds that never swapped show 0.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 57,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap peakSwapBytes | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{environment}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Waiting on memory and disk during each build",
+      "description": "Share of each sample's time that at least one process waited on memory (reclaim, swap-in) or on disk (cgroup pressure stall, PSI \"some\"). Memory waits that grow mean the build is short of RAM; a smaller machine shows up here first.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 66,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap memoryWaitFraction | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "memory {{branch}} {{commit}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap ioWaitFraction | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "disk {{branch}} {{commit}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false
+          },
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Time spent waiting per build",
+      "description": "One point per build: total seconds at least one process waited on memory, on disk, or for a core.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 66,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap memoryWaitSeconds | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "memory {{environment}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap ioWaitSeconds | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "disk {{environment}}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap cpuWaitSeconds | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "cpu {{environment}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Disk read and write during each build",
+      "description": "Bytes per second the build read from and wrote to disk (the cgroup's io.stat). Cache restores, bun install and swap all land here.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 75,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap diskReadBytesPerSecond | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "read {{branch}} {{commit}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap diskWriteBytesPerSecond | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "write {{branch}} {{commit}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Network during each build",
+      "description": "Bytes per second received and sent on every interface but loopback: npm/bun downloads, the Nx remote cache and Loki itself.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 75,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap networkReceivedBytesPerSecond | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "in {{branch}} {{commit}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (branch, commit) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"sample\" | unwrap networkSentBytesPerSecond | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "out {{branch}} {{commit}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Lowest free disk per build",
+      "description": "One point per build: the least free space seen on / and on the /vercel volume (where the swap file lives).",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 84,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap lowestFreeRootBytes | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "/ {{environment}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap lowestFreeVercelBytes | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "/vercel {{environment}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Nx cache hit rate per build",
+      "description": "One point per build: Nx tasks served from the cache out of all tasks, summed over every Nx run in the build (from the \"Cache: N/M hit\" lines).",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 84,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap nxCacheHits | __error__=\"\" [$__auto])) / max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap nxTasks | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "{{environment}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false
+          },
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "OOM kills, memory limit hits and CPU throttling per build",
+      "description": "One point per build, from the cgroup's memory.events and cpu.stat: processes OOM-killed, times memory hit its limit, and CPU periods throttled. Any OOM kill is worth a look even when the build passed.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 93,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap oomKills | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "oom kills {{environment}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap memoryMaxEvents | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "memory limit hits {{environment}}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap throttledPeriods | __error__=\"\" [$__auto]))",
+          "queryType": "range",
+          "legendFormat": "cpu throttled periods {{environment}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}
