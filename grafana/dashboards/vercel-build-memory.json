@@ -74,9 +74,9 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "max by (environment) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap peakBytes [$__auto]))",
+          "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap peakBytes [$__auto]))",
           "queryType": "range",
-          "legendFormat": "{{environment}}"
+          "legendFormat": "{{environment}} {{deploymentId}}"
         }
       ],
       "options": {
@@ -533,7 +533,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap averageCores | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "{{environment}}"
+          "legendFormat": "{{environment}} {{deploymentId}}"
         }
       ],
       "options": {
@@ -603,7 +603,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap lowUseSeconds | __error__=\"\" [$__auto])) / max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap cpuMeasuredSeconds | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "{{environment}}"
+          "legendFormat": "{{environment}} {{deploymentId}}"
         }
       ],
       "options": {
@@ -712,7 +712,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap peakSwapBytes | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "{{environment}}"
+          "legendFormat": "{{environment}} {{deploymentId}}"
         }
       ],
       "options": {
@@ -831,7 +831,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap memoryWaitSeconds | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "memory {{environment}}"
+          "legendFormat": "memory {{environment}} {{deploymentId}}"
         },
         {
           "refId": "B",
@@ -841,7 +841,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap ioWaitSeconds | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "disk {{environment}}"
+          "legendFormat": "disk {{environment}} {{deploymentId}}"
         },
         {
           "refId": "C",
@@ -851,7 +851,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap cpuWaitSeconds | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "cpu {{environment}}"
+          "legendFormat": "cpu {{environment}} {{deploymentId}}"
         }
       ],
       "options": {
@@ -1033,7 +1033,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap lowestFreeRootBytes | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "/ {{environment}}"
+          "legendFormat": "/ {{environment}} {{deploymentId}}"
         },
         {
           "refId": "B",
@@ -1043,7 +1043,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap lowestFreeVercelBytes | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "/vercel {{environment}}"
+          "legendFormat": "/vercel {{environment}} {{deploymentId}}"
         }
       ],
       "options": {
@@ -1097,7 +1097,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap nxCacheHits | __error__=\"\" [$__auto])) / max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap nxTasks | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "{{environment}}"
+          "legendFormat": "{{environment}} {{deploymentId}}"
         }
       ],
       "options": {
@@ -1152,7 +1152,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap oomKills | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "oom kills {{environment}}"
+          "legendFormat": "oom kills {{environment}} {{deploymentId}}"
         },
         {
           "refId": "B",
@@ -1162,7 +1162,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap memoryMaxEvents | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "memory limit hits {{environment}}"
+          "legendFormat": "memory limit hits {{environment}} {{deploymentId}}"
         },
         {
           "refId": "C",
@@ -1172,7 +1172,7 @@
           },
           "expr": "max by (environment, deploymentId) (max_over_time({service_name=\"vercel-build\"} | json | __error__=\"\" | environment=~\"$environment\" | branch=~\"$branch\" | msg=\"summary\" | unwrap throttledPeriods | __error__=\"\" [$__auto]))",
           "queryType": "range",
-          "legendFormat": "cpu throttled periods {{environment}}"
+          "legendFormat": "cpu throttled periods {{environment}} {{deploymentId}}"
         }
       ],
       "options": {
