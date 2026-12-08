@@ -1,6 +1,13 @@
 # Pinned here, not in a Railway variable, so the repo says what runs.
 FROM grafana/grafana:13.3.2
 
+# Infinity is the data source behind "Inngest" (datasources.yml): it can query any JSON API.
+# Grafana installs it when it starts, not while this image builds: plugins live in
+# /var/lib/grafana, which is a Railway volume, so anything built in there would be hidden.
+# It stays on the volume, so later starts don't download it again.
+# PREINSTALL, not PREINSTALL_SYNC: that one stops Grafana from starting if the download fails.
+ENV GF_PLUGINS_PREINSTALL=yesoreyeram-infinity-datasource@4.1.8
+
 # copy the datasources and dashboards
 COPY datasources /etc/grafana/provisioning/datasources
 COPY dashboard-provider /etc/grafana/provisioning/dashboards

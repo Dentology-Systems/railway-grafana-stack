@@ -1,0 +1,903 @@
+{
+  "title": "Inngest wait",
+  "uid": "inngest-wait",
+  "description": "How long Inngest takes to start our steps after queuing them. Read live from Inngest's SQL endpoint, which keeps 7 days and can run a few minutes behind, so older time ranges are empty. Counts each step's first attempt only: a retry's wait is mostly our own back-off (15 s, 30 s, 1 min, ...). Steps that haven't started yet aren't counted. For steps queued ahead of a scheduled run, the wait starts at the scheduled time.",
+  "tags": [
+    "inngest",
+    "latency"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 0,
+  "editable": true,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "15m",
+  "timepicker": {
+    "refresh_intervals": [
+      "5m",
+      "15m",
+      "30m",
+      "1h"
+    ]
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "How long steps wait to start",
+      "description": "The time from Inngest queuing a step to it calling our app. Median: half of steps waited less than this. Slowest 1 in 10: the 90th percentile. Longest: the single worst step, often one held back by our own concurrency limits rather than by Inngest. The scale is logarithmic, so each gridline is ten times the one below. Times are when the step was queued.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "grafana_inngest"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "grafana_inngest"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
+          "format": "table",
+          "url": "https://api.inngest.com/v2/insights/query",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"query\": \"SELECT toStartOfInterval(greatest(queued_at, run_queued_at), INTERVAL $__customInterval(1h,60,6h,300,2d,900,1800) second) AS t, quantile(0.5)(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000) AS p50, quantile(0.9)(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000) AS p90, max(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000) AS longest FROM step_attempts WHERE type = 'run' AND attempt = 0 AND status != 'Queued' AND queued_at >= fromUnixTimestamp64Milli(${__timeFrom}) AND queued_at <= fromUnixTimestamp64Milli(${__timeTo}) GROUP BY t ORDER BY t\"}"
+          },
+          "root_selector": ".data.rows[]?.values | {c0: .[0], c1: .[1], c2: .[2], c3: .[3]}",
+          "columns": [
+            {
+              "selector": "c0",
+              "text": "Time",
+              "type": "timestamp"
+            },
+            {
+              "selector": "c1",
+              "text": "Median",
+              "type": "number"
+            },
+            {
+              "selector": "c2",
+              "text": "Slowest 1 in 10",
+              "type": "number"
+            },
+            {
+              "selector": "c3",
+              "text": "Longest",
+              "type": "number"
+            }
+          ],
+          "computed_columns": [],
+          "filters": []
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": true,
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Median"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Slowest 1 in 10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Longest"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Share of steps that waited over 5 seconds",
+      "description": "Of the steps queued in each interval, the share that took more than 5 seconds to start. Times are when the step was queued.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "grafana_inngest"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "grafana_inngest"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
+          "format": "table",
+          "url": "https://api.inngest.com/v2/insights/query",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"query\": \"SELECT toStartOfInterval(greatest(queued_at, run_queued_at), INTERVAL $__customInterval(1h,60,6h,300,2d,900,1800) second) AS t, avg(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000 > 5) AS share FROM step_attempts WHERE type = 'run' AND attempt = 0 AND status != 'Queued' AND queued_at >= fromUnixTimestamp64Milli(${__timeFrom}) AND queued_at <= fromUnixTimestamp64Milli(${__timeTo}) GROUP BY t ORDER BY t\"}"
+          },
+          "root_selector": ".data.rows[]?.values | {c0: .[0], c1: .[1]}",
+          "columns": [
+            {
+              "selector": "c0",
+              "text": "Time",
+              "type": "timestamp"
+            },
+            {
+              "selector": "c1",
+              "text": "Waited over 5 s",
+              "type": "number"
+            }
+          ],
+          "computed_columns": [],
+          "filters": []
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Waited over 5 s"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Wait, by whether the job has concurrency keys",
+      "description": "Jobs without concurrency keys are the cleaner view of Inngest's own delay. Jobs with keys may also be waiting for our own limits to free a slot. This only looks at concurrency keys: a job without them can still have a throttle, a rate limit or a plain concurrency limit, which this data doesn't show. Solid lines: slowest 1 in 10. Dashed: median. Logarithmic scale. Times are when the step was queued.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "grafana_inngest"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "grafana_inngest"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
+          "format": "table",
+          "url": "https://api.inngest.com/v2/insights/query",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"query\": \"SELECT toStartOfInterval(greatest(s.queued_at, s.run_queued_at), INTERVAL $__customInterval(1h,60,6h,300,2d,900,1800) second) AS t, quantileIf(0.5)(dateDiff('millisecond', greatest(s.queued_at, s.run_queued_at), s.started_at) / 1000, r.attributes['_inngest.concurrency.keys'] = '') AS a, quantileIf(0.9)(dateDiff('millisecond', greatest(s.queued_at, s.run_queued_at), s.started_at) / 1000, r.attributes['_inngest.concurrency.keys'] = '') AS b, quantileIf(0.5)(dateDiff('millisecond', greatest(s.queued_at, s.run_queued_at), s.started_at) / 1000, NOT (r.attributes['_inngest.concurrency.keys'] = '')) AS c, quantileIf(0.9)(dateDiff('millisecond', greatest(s.queued_at, s.run_queued_at), s.started_at) / 1000, NOT (r.attributes['_inngest.concurrency.keys'] = '')) AS d FROM step_attempts s JOIN runs r ON r.id = s.run_id WHERE s.type = 'run' AND s.attempt = 0 AND s.status != 'Queued' AND s.queued_at >= fromUnixTimestamp64Milli(${__timeFrom}) AND s.queued_at <= fromUnixTimestamp64Milli(${__timeTo}) GROUP BY t ORDER BY t\"}"
+          },
+          "root_selector": ".data.rows[]?.values | {c0: .[0], c1: .[1], c2: .[2], c3: .[3], c4: .[4]}",
+          "columns": [
+            {
+              "selector": "c0",
+              "text": "Time",
+              "type": "timestamp"
+            },
+            {
+              "selector": "c1",
+              "text": "No keys, median",
+              "type": "number"
+            },
+            {
+              "selector": "c2",
+              "text": "No keys, slowest 1 in 10",
+              "type": "number"
+            },
+            {
+              "selector": "c3",
+              "text": "Has keys, median",
+              "type": "number"
+            },
+            {
+              "selector": "c4",
+              "text": "Has keys, slowest 1 in 10",
+              "type": "number"
+            }
+          ],
+          "computed_columns": [],
+          "filters": []
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": true,
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "No keys, median"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    6
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "No keys, slowest 1 in 10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Has keys, median"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    6
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Has keys, slowest 1 in 10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Wait just after :00 and :30, against the rest",
+      "description": "Steps queued in the first 45 seconds after the hour and half hour, when the wait is usually longest, against all other steps. One point per half hour, whatever the time range. Solid lines: slowest 1 in 10. Dashed: median. Times are when the step was queued.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "grafana_inngest"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "grafana_inngest"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
+          "format": "table",
+          "url": "https://api.inngest.com/v2/insights/query",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"query\": \"SELECT toStartOfInterval(greatest(queued_at, run_queued_at), INTERVAL 1800 second) AS t, quantileIf(0.5)(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000, toMinute(greatest(queued_at, run_queued_at)) % 30 = 0 AND toSecond(greatest(queued_at, run_queued_at)) < 45) AS a, quantileIf(0.9)(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000, toMinute(greatest(queued_at, run_queued_at)) % 30 = 0 AND toSecond(greatest(queued_at, run_queued_at)) < 45) AS b, quantileIf(0.5)(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000, NOT (toMinute(greatest(queued_at, run_queued_at)) % 30 = 0 AND toSecond(greatest(queued_at, run_queued_at)) < 45)) AS c, quantileIf(0.9)(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000, NOT (toMinute(greatest(queued_at, run_queued_at)) % 30 = 0 AND toSecond(greatest(queued_at, run_queued_at)) < 45)) AS d FROM step_attempts WHERE type = 'run' AND attempt = 0 AND status != 'Queued' AND queued_at >= fromUnixTimestamp64Milli(${__timeFrom}) AND queued_at <= fromUnixTimestamp64Milli(${__timeTo}) GROUP BY t ORDER BY t\"}"
+          },
+          "root_selector": ".data.rows[]?.values | {c0: .[0], c1: .[1], c2: .[2], c3: .[3], c4: .[4]}",
+          "columns": [
+            {
+              "selector": "c0",
+              "text": "Time",
+              "type": "timestamp"
+            },
+            {
+              "selector": "c1",
+              "text": "After :00/:30, median",
+              "type": "number"
+            },
+            {
+              "selector": "c2",
+              "text": "After :00/:30, slowest 1 in 10",
+              "type": "number"
+            },
+            {
+              "selector": "c3",
+              "text": "Rest, median",
+              "type": "number"
+            },
+            {
+              "selector": "c4",
+              "text": "Rest, slowest 1 in 10",
+              "type": "number"
+            }
+          ],
+          "computed_columns": [],
+          "filters": []
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "After :00/:30, median"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    6
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "After :00/:30, slowest 1 in 10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rest, median"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    6
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rest, slowest 1 in 10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Jobs where seconds matter: wait before the job starts",
+      "description": "Jobs someone is waiting on: power dialling, task hand-outs, lead and call notifications. This is the wait for the whole job to start, not for each step, because the three power-dial jobs have no steps. Most of create-power-dial-call's wait (about 11 s at the median) is our own deliberate 5-second gap between calls, not Inngest. A job with no runs in the time range is missing from the list. Slowest 1 in 10: one in ten waited longer than this.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "grafana_inngest"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "grafana_inngest"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
+          "format": "table",
+          "url": "https://api.inngest.com/v2/insights/query",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"query\": \"SELECT function_id, count() AS n, quantile(0.5)(dateDiff('millisecond', queued_at, started_at) / 1000) AS p50, quantile(0.9)(dateDiff('millisecond', queued_at, started_at) / 1000) AS p90 FROM runs WHERE function_id IN ('dentology-create-power-dial-call', 'dentology-rebalance-tasks-for-client-id', 'dentology-replenish-power-dial', 'dentology-power-dial-machine-answered', 'dentology-release-portal-lead', 'dentology-schedule-call-lead-task', 'dentology-send-new-opportunity-push', 'dentology-notify-unanswered-incoming-call', 'dentology-send-incoming-call-ended-push', 'dentology-apply-web-chat-outcome', 'dentology-ai-setter-dial', 'dentology-sfd-request') AND started_at IS NOT NULL AND queued_at >= fromUnixTimestamp64Milli(${__timeFrom}) AND queued_at <= fromUnixTimestamp64Milli(${__timeTo}) GROUP BY function_id ORDER BY p90 DESC\"}"
+          },
+          "root_selector": ".data.rows[]?.values | {c0: (.[0] | ltrimstr(\"dentology-\")), c1: .[1], c2: .[2], c3: .[3]}",
+          "columns": [
+            {
+              "selector": "c0",
+              "text": "Job",
+              "type": "string"
+            },
+            {
+              "selector": "c1",
+              "text": "Runs",
+              "type": "number"
+            },
+            {
+              "selector": "c2",
+              "text": "Median wait",
+              "type": "number"
+            },
+            {
+              "selector": "c3",
+              "text": "Slowest 1 in 10",
+              "type": "number"
+            }
+          ],
+          "computed_columns": [],
+          "filters": []
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Job": 0,
+              "Runs": 1,
+              "Median wait": 2,
+              "Slowest 1 in 10": 3
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Slowest 1 in 10",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: s",
+          "decimals": 1,
+          "custom": {
+            "filterable": true,
+            "minWidth": 100
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Runs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Slowest 1 in 10"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "All jobs: wait per step",
+      "description": "Every job that uses steps, with the wait of its steps. A long wait isn't always Inngest's: a job with concurrency limits or a throttle also waits for those. Jobs without steps aren't listed. Slowest 1 in 10: one in ten waited longer than this.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "grafana_inngest"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "grafana_inngest"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "jq-backend",
+          "format": "table",
+          "url": "https://api.inngest.com/v2/insights/query",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"query\": \"SELECT function_id, count() AS n, quantile(0.5)(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000) AS p50, quantile(0.9)(dateDiff('millisecond', greatest(queued_at, run_queued_at), started_at) / 1000) AS p90 FROM step_attempts WHERE type = 'run' AND attempt = 0 AND status != 'Queued' AND queued_at >= fromUnixTimestamp64Milli(${__timeFrom}) AND queued_at <= fromUnixTimestamp64Milli(${__timeTo}) GROUP BY function_id ORDER BY p90 DESC\"}"
+          },
+          "root_selector": ".data.rows[]?.values | {c0: (.[0] | ltrimstr(\"dentology-\")), c1: .[1], c2: .[2], c3: .[3]}",
+          "columns": [
+            {
+              "selector": "c0",
+              "text": "Job",
+              "type": "string"
+            },
+            {
+              "selector": "c1",
+              "text": "Steps",
+              "type": "number"
+            },
+            {
+              "selector": "c2",
+              "text": "Median wait",
+              "type": "number"
+            },
+            {
+              "selector": "c3",
+              "text": "Slowest 1 in 10",
+              "type": "number"
+            }
+          ],
+          "computed_columns": [],
+          "filters": []
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Job": 0,
+              "Steps": 1,
+              "Median wait": 2,
+              "Slowest 1 in 10": 3
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Slowest 1 in 10",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: s",
+          "decimals": 1,
+          "custom": {
+            "filterable": true,
+            "minWidth": 100
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Steps"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Slowest 1 in 10"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
