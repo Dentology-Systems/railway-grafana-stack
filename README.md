@@ -114,6 +114,15 @@ histogram_quantile(0.95, sum by (span_name, le) (rate(traces_spanmetrics_latency
 
 (Prometheus datasource UID `grafana_prometheus`, Loki UID `grafana_lokiq`, Tempo UID `grafana_tempo`.)
 
+### Inngest wait (`grafana/dashboards/inngest-wait.json`)
+
+Shows how long Inngest takes to start our steps after queuing them. It reads Inngest's SQL endpoint (`https://api.inngest.com/v2/insights/query`) live, through the **Inngest** data source (UID `grafana_inngest`, Infinity plugin, installed by `grafana/dockerfile`).
+
+- **Needs `INNGEST_SIGNING_KEY` on the Grafana service in Railway**: the production signing key, the same one the app uses. Without it every panel shows an error. To check it, open the data source in Grafana and press "Save & test"; that runs a real query.
+- **Goes back 7 days**, which is all Inngest keeps. Nothing is stored here.
+- A query returns at most 1,000 rows, so the time buckets grow with the time range.
+- Inngest calls this API "Stable (In-development)", so a change on their side could break the panels.
+
 ### Railway gotchas & lessons learned
 
 - **Pin every image — never `latest`.** Tempo was on `latest`, which floated to `v3.0.0-rc.1` and broke startup. Every service's Dockerfile now pins an exact version.

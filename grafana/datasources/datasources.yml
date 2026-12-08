@@ -44,3 +44,28 @@ datasources:
     basicAuthUser:
     withCredentials:
     isDefault: false
+  # Inngest's SQL endpoint (its "Insights"), for the Inngest wait dashboard. Queried live;
+  # nothing is stored here, so it only goes back as far as Inngest keeps data (7 days).
+  - name: Inngest
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    orgId: 1
+    uid: grafana_inngest
+    isDefault: false
+    jsonData:
+      auth_method: bearerToken
+      # The full path, not just the host: the signing key can do far more than read, and
+      # the plugin refuses to send it to any URL that doesn't start with this.
+      allowedHosts:
+        - https://api.inngest.com/v2/insights/query
+      # Makes "Save & test" run a real query, so it fails when the key is missing or wrong.
+      customHealthCheckEnabled: true
+      customHealthCheckUrl: https://api.inngest.com/v2/insights/query
+      customHealthCheckUrlOptions:
+        method: POST
+        body_type: raw
+        body_content_type: application/json
+        data: '{"query": "SELECT count() FROM runs"}'
+    secureJsonData:
+      # Set on the Grafana service in Railway: the production signing key from Inngest.
+      bearerToken: $INNGEST_SIGNING_KEY
