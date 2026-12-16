@@ -30,6 +30,10 @@ distributor:
 query_frontend:
   search:
     max_duration: 2160h
+querier:
+  # Default 20. Searches mostly wait on bucket reads, not CPU, so run more at once.
+  # Each slot runs up to 7 jobs at ~14 MB each: 100 is ~10 GB at worst, of 32 GB.
+  max_concurrent_queries: 100
 metrics_generator:
   registry:
     external_labels:
