@@ -28,11 +28,8 @@ distributor:
         http:
           endpoint: "[::]:4318"
 query_frontend:
-  max_outstanding_per_tenant: 100
   search:
     max_duration: 2160h
-querier:
-  max_concurrent_queries: 20
 metrics_generator:
   registry:
     external_labels:
